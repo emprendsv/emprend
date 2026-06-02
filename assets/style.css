@@ -1,0 +1,411 @@
+/* assets/style.css */
+
+/* 1. IMPORTAR FUENTE MODERNA (Poppins) */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap');
+
+:root {
+    --brand-color: #32a852;
+    /* Tu verde */
+    --brand-dark: #26803e;
+    /* Verde más oscuro para hover */
+    --bg-color: #f4f6f8;
+    /* Gris muy suave de fondo */
+    --text-dark: #2c3e50;
+    /* Color de texto principal */
+    --card-shadow: 0 4px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+body {
+    background-color: var(--bg-color);
+    font-family: 'Poppins', sans-serif;
+    color: var(--text-dark);
+}
+
+/* 2. ESTILO DE ENCABEZADO (H1, H2...) */
+h1,
+h2,
+h3,
+h4,
+h5 {
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+/* 3. ESTILO DE LAS TARJETAS (CARDS) */
+.card {
+    border: none;
+    border-radius: 12px;
+    /* Bordes redondeados */
+    box-shadow: var(--card-shadow);
+    transition: transform 0.2s ease;
+    background-color: white;
+}
+
+.card-header {
+    background-color: white;
+    border-bottom: 1px solid #eee;
+    font-weight: 600;
+    border-radius: 12px 12px 0 0 !important;
+    padding-top: 15px;
+    padding-bottom: 15px;
+}
+
+/* 4. PESTAÑAS (TABS) PERSONALIZADAS */
+.nav-tabs {
+    border-bottom: 2px solid #e0e0e0;
+    margin-bottom: 20px;
+}
+
+.nav-tabs .nav-link {
+    border: none;
+    color: #6c757d;
+    font-weight: 500;
+    padding: 12px 20px;
+    transition: all 0.3s ease;
+}
+
+.nav-tabs .nav-link:hover {
+    color: var(--brand-color);
+}
+
+/* La pestaña activa se pinta de tu verde y tiene una linea abajo */
+.nav-tabs .nav-link.active {
+    color: var(--brand-color);
+    border-bottom: 3px solid var(--brand-color);
+    background-color: transparent;
+    font-weight: 600;
+}
+
+/* 5. BOTONES (Reemplazamos los colores default por los tuyos) */
+.btn-primary {
+    background-color: var(--brand-color);
+    border-color: var(--brand-color);
+    box-shadow: 0 2px 4px rgba(50, 168, 82, 0.3);
+}
+
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:active {
+    background-color: var(--brand-dark) !important;
+    border-color: var(--brand-dark) !important;
+}
+
+.btn-success {
+    background-color: #27ae60;
+    /* Un verde complementario */
+    border: none;
+}
+
+/* 6. TABLAS (DASH DATATABLE) */
+.dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner th {
+    background-color: #f8f9fa !important;
+    color: var(--text-dark) !important;
+    font-weight: 600 !important;
+    border-bottom: 2px solid #eee !important;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+    padding: 12px !important;
+}
+
+.dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner td {
+    padding: 10px !important;
+    border-bottom: 1px solid #f1f1f1 !important;
+    font-size: 0.9rem;
+}
+
+/* Hover en las filas de la tabla */
+.dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner tr:hover td {
+    background-color: #f1f8f3 !important;
+    /* Verde muy muy suave */
+}
+
+/* 7. PEQUEÑOS DETALLES */
+/* Hacer los inputs un poco más modernos */
+.form-control,
+.Select-control {
+    border-radius: 8px;
+    padding: 10px;
+    border: 1px solid #ced4da;
+}
+
+.form-control:focus {
+    border-color: var(--brand-color);
+    box-shadow: 0 0 0 0.2rem rgba(50, 168, 82, 0.25);
+}
+
+/* --- NUEVOS ESTILOS MODERNOS (GLASSMORPHISM & HOVER) --- */
+
+.glass-nav {
+    background: rgba(15, 23, 42, 0.85) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.hero-section {
+    background: radial-gradient(circle at top left, #1e293b, #0f172a);
+    padding: 120px 0 160px 0;
+    color: white;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Efecto de luz ambiental en el hero */
+.hero-section::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -20%;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle, rgba(50, 168, 82, 0.12) 0%, transparent 60%);
+    pointer-events: none;
+}
+
+.hover-lift {
+    transition: transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1), box-shadow 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+    border-radius: 20px !important;
+    border: 1px solid rgba(0, 0, 0, 0.03) !important;
+    background-color: white;
+}
+
+.hover-lift:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* --- ESTILOS MODERNOS PARA POS (SALES) --- */
+
+.pos-card {
+    border-radius: 16px !important;
+    border: 1px solid rgba(0, 0, 0, 0.04) !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
+    overflow: hidden;
+    background: #ffffff;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.pos-card-header-dark {
+    background: linear-gradient(135deg, #1e293b, #0f172a) !important;
+    color: white !important;
+    padding: 12px 20px !important;
+    border-bottom: none !important;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+}
+
+.pos-card-header-brand {
+    background: linear-gradient(135deg, var(--brand-color), var(--brand-dark)) !important;
+    color: white !important;
+    padding: 12px 20px !important;
+    border-bottom: none !important;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+}
+
+.btn-glow-success {
+    background: linear-gradient(135deg, #27ae60, #2ecc71) !important;
+    border: none !important;
+    border-radius: 50px !important;
+    /* Píldora */
+    color: white !important;
+    padding: 10px 24px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.5px;
+    box-shadow: 0 4px 15px rgba(39, 174, 96, 0.3) !important;
+    transition: all 0.3s ease !important;
+}
+
+.btn-glow-success:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 8px 25px rgba(39, 174, 96, 0.5) !important;
+    background: linear-gradient(135deg, #2ecc71, #27ae60) !important;
+}
+
+.total-glass-box {
+    background: rgba(46, 204, 113, 0.1) !important;
+    border: 1px solid rgba(46, 204, 113, 0.2) !important;
+    border-radius: 12px !important;
+    backdrop-filter: blur(8px);
+    box-shadow: inset 0 2px 10px rgba(255, 255, 255, 0.5);
+}
+
+.modern-input {
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    background-color: #f8fafc !important;
+    transition: all 0.2s ease !important;
+}
+
+.modern-input:focus {
+    background-color: #ffffff !important;
+    border-color: var(--brand-color) !important;
+    box-shadow: 0 0 0 3px rgba(50, 168, 82, 0.15) !important;
+}
+
+.text-glow {
+    text-shadow: 0 0 24px rgba(50, 168, 82, 0.5);
+}
+
+.btn-landing-cta {
+    border-radius: 30px !important;
+    transition: all 0.3s ease !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.5px;
+    border: none !important;
+}
+
+.btn-landing-cta:hover {
+    background-color: var(--brand-color) !important;
+    color: white !important;
+    transform: translateY(-3px);
+    box-shadow: 0 8px 25px rgba(50, 168, 82, 0.35) !important;
+}
+
+.hero-img {
+    filter: drop-shadow(0 30px 60px rgba(0, 0, 0, 0.5));
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transform: perspective(1000px) rotateY(-8deg) rotateX(2deg);
+    transition: transform 0.6s cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.hero-img:hover {
+    transform: perspective(1000px) rotateY(0deg) rotateX(0deg);
+}
+
+.feature-icon-wrapper {
+    width: 70px;
+    height: 70px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(50, 168, 82, 0.1);
+    color: var(--brand-color);
+    margin-bottom: 1.5rem;
+    transition: all 0.4s ease;
+}
+
+.hover-lift:hover .feature-icon-wrapper {
+    background: var(--brand-color);
+    color: white;
+    transform: scale(1.1);
+}
+
+.modern-section {
+    background-color: white;
+    border-radius: 30px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.03);
+    margin-top: -80px;
+    position: relative;
+    z-index: 10;
+    padding: 60px 20px;
+}
+/* --- EXACT MATCH: 21ST.DEV MOTION BUTTON --- */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500&display=swap');
+
+.mb-btn {
+    background-color: transparent;
+    position: relative;
+    height: 56px; 
+    width: 200px; 
+    cursor: pointer;
+    border-radius: 9999px;
+    border: none;
+    padding: 4px;
+    outline: none;
+    display: inline-block;
+    text-decoration: none !important;
+    box-sizing: border-box;
+}
+
+.mb-circle {
+    background-color: #32a852; 
+    margin: 0;
+    display: block;
+    height: 48px; 
+    width: 48px; 
+    overflow: hidden;
+    border-radius: 9999px;
+    transition: width 500ms ease;
+    box-sizing: border-box;
+}
+
+.mb-btn:hover .mb-circle {
+    width: 100%;
+}
+
+.mb-icon {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    transform: translate(0, -50%);
+    transition: transform 500ms ease;
+    color: #ffffff;
+    font-size: 24px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mb-btn:hover .mb-icon {
+    transform: translate(6.4px, -50%);
+}
+
+.mb-text {
+    color: #ffffff; 
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    margin-left: 16px; 
+    transform: translate(-50%, -50%);
+    text-align: center;
+    font-size: 1.125rem; 
+    font-weight: 500;
+    letter-spacing: -0.025em; 
+    white-space: nowrap;
+    transition: color 500ms ease;
+    font-family: 'Manrope', sans-serif;
+    z-index: 10;
+    text-decoration: none !important;
+}
+
+.mb-btn:hover .mb-text {
+    color: #ffffff;
+}
+
+/* RESPONSIVIDAD PARA NAVBAR Y BOTÓN */
+@media (max-width: 768px) {
+    .mb-btn {
+        height: 42px;
+        width: 140px;
+        padding: 2px;
+    }
+    .mb-circle {
+        height: 38px;
+        width: 38px;
+    }
+    .mb-text {
+        font-size: 0.85rem;
+        margin-left: 12px;
+    }
+    .mb-icon {
+        left: 12px;
+        font-size: 18px;
+    }
+    /* Estilo para el texto del logo en móvil si es muy grande */
+    .navbar-brand {
+        font-size: 1.3rem !important;
+    }
+}
+
+@media (max-width: 400px) {
+    .mb-btn {
+        width: 130px;
+    }
+    .mb-text {
+        font-size: 0.8rem;
+    }
+}
