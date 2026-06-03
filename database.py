@@ -2935,6 +2935,80 @@ def delete_consignment_location(channel_id, user_id):
     except Exception as e:
         return False, str(e)
 
+# ============================================================
+# SERVICIOS
+# ============================================================
+
+def ensure_services_table():
+    """Crea la tabla services y service_cost_items si no existen."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS services (
+                service_id   SERIAL PRIMARY KEY,
+                user_id      INTEGER NOT NULL,
+                name         VARCHAR(200) NOT NULL,
+                description  TEXT,
+                category_id  INTEGER REFERENCES categories(category_id),
+                price        NUMERIC(12,2) NOT NULL DEFAULT 0,
+                is_active    BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at   TIMESTAMPTZ DEFAULT NOW()
+            )
+        """))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS service_cost_items (
+                item_id     SERIAL PRIMARY KEY,
+                service_id  INTEGER NOT NULL REFERENCES services(service_id) ON DELETE CASCADE,
+                user_id     INTEGER NOT NULL,
+                label       VARCHAR(200) NOT NULL,
+                amount      NUMERIC(12,2) NOT NULL DEFAULT 0
+            )
+        """))
+
+def load_services(user_id):
+    return pd.read_sql(
+        text("SELECT * FROM services WHERE user_id = :u AND is_active = TRUE ORDER BY name"),
+        engine, params={"u": int(user_id)}
+    )
+
+def load_service_cost_items(service_id, user_id):
+    return pd.read_sql(
+        text("SELECT * FROM service_cost_items WHERE service_id = :s AND user_id = :u ORDER BY item_id"),
+        engine, params={"s": int(service_id), "u": int(user_id)}
+    )
+
+def save_service(user_id, name, description, category_id, price, cost_items):
+    """cost_items: lista de dicts {label, amount}"""
+    with engine.begin() as conn:
+        sid = conn.execute(text("""
+            INSERT INTO services (user_id, name, description, category_id, price)
+            VALUES (:u, :n, :d, :c, :p) RETURNING service_id
+        """), {"u": int(user_id), "n": name, "d": description, "c": category_id, "p": float(price)}).scalar()
+        for item in cost_items:
+            conn.execute(text("""
+                INSERT INTO service_cost_items (service_id, user_id, label, amount)
+                VALUES (:s, :u, :l, :a)
+            """), {"s": sid, "u": int(user_id), "l": item['label'], "a": float(item['amount'])})
+    return sid
+
+def update_service(service_id, user_id, name, description, category_id, price, cost_items):
+    with engine.begin() as conn:
+        conn.execute(text("""
+            UPDATE services SET name=:n, description=:d, category_id=:c, price=:p
+            WHERE service_id=:s AND user_id=:u
+        """), {"n": name, "d": description, "c": category_id, "p": float(price), "s": int(service_id), "u": int(user_id)})
+        conn.execute(text("DELETE FROM service_cost_items WHERE service_id=:s AND user_id=:u"),
+                     {"s": int(service_id), "u": int(user_id)})
+        for item in cost_items:
+            conn.execute(text("""
+                INSERT INTO service_cost_items (service_id, user_id, label, amount)
+                VALUES (:s, :u, :l, :a)
+            """), {"s": int(service_id), "u": int(user_id), "l": item['label'], "a": float(item['amount'])})
+
+def delete_service(service_id, user_id):
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE services SET is_active=FALSE WHERE service_id=:s AND user_id=:u"),
+                     {"s": int(service_id), "u": int(user_id)})
+
 def transfer_back_to_main(product_id, channel_id, qty, user_id):
     """Devuelve stock de un punto de venta a la bodega principal."""
     try:
