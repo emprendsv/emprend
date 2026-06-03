@@ -22,11 +22,13 @@ from database import (
     save_product_materials, get_material_costs_map, engine,
     add_product_category_strict, validate_and_deduct_materials,
     restore_materials_for_product, delete_product_with_restore,
-    register_inventory_loss, 
-    get_loss_reasons, 
-    add_loss_reason_strict, 
-    seed_default_loss_reasons,      
+    register_inventory_loss,
+    get_loss_reasons,
+    add_loss_reason_strict,
+    seed_default_loss_reasons,
     load_raw_materials,
+    load_services, load_service_cost_items,
+    save_service, update_service, delete_service, ensure_services_table,
 )
 def get_overview_layout():
     """Genera la vista de resumen de stock repartido en todas las ubicaciones."""
@@ -181,10 +183,27 @@ def get_layout():
                 ])
             ]),
 
-            # TAB 3: CONSIGNACIONES (NUEVO)
+            # TAB 3: CONSIGNACIONES
             dbc.Tab(label="Consignaciones", tab_id="tab-consignments", children=[
                 html.Div(className="p-4 bg-white border-start border-end border-bottom", children=[
                     get_consignment_layout()
+                ])
+            ]),
+
+            # TAB 4: SERVICIOS
+            dbc.Tab(label="Servicios", tab_id="tab-services", children=[
+                html.Div(className="p-3 border-start border-end border-bottom bg-white", children=[
+                    dbc.Row([
+                        dbc.Col(html.H4("Catálogo de Servicios", className="m-0 text-primary"), width="auto"),
+                        dbc.Col(dbc.Button(
+                            [html.I(className="fas fa-plus me-2"), "Nuevo Servicio"],
+                            id="open-add-service-modal", className="btn-glow-success fw-bold"
+                        ), width="auto", className="ms-auto"),
+                    ], className="align-items-center mb-3"),
+                    dcc.Loading(
+                        html.Div(id="services-grid-container", className="row g-3"),
+                        type="dot", color="#0d6efd"
+                    )
                 ])
             ]),
         ]),
@@ -461,6 +480,140 @@ def get_layout():
             ]),
         ], id="product-delete-confirm-modal", centered=True),
 
+        # ---- STORES SERVICIOS ----
+        dcc.Store(id='store-service-id-to-edit'),
+        dcc.Store(id='store-service-id-to-delete'),
+        dcc.Store(id='store-service-cost-cart', data=[]),
+        dcc.Store(id='store-edit-service-cost-cart', data=[]),
+
+        # ---- MODAL NUEVO SERVICIO ----
+        dbc.Modal([
+            dbc.ModalHeader(dbc.ModalTitle("Nuevo Servicio", className="fs-5"), close_button=True, className="py-2"),
+            dbc.ModalBody([
+                html.Div(id="add-service-alert"),
+                dbc.Row([
+                    dbc.Col([dbc.Label("Nombre del Servicio", className="small fw-bold mb-0"),
+                             dbc.Input(id="service-name-input", size="sm", placeholder="Ej: Corte de cabello")], md=8),
+                    dbc.Col([dbc.Label("Categoría", className="small fw-bold mb-0"),
+                             dcc.Dropdown(id="service-category-dropdown", options=category_opts,
+                                          placeholder="...", style={'fontSize': '0.85rem'})], md=4),
+                ], className="g-2 mb-2"),
+                dbc.Row([
+                    dbc.Col([dbc.Label("Descripción", className="small mb-0"),
+                             dbc.Textarea(id="service-desc-input", rows=2, size="sm",
+                                          placeholder="Detalle del servicio...")], md=12),
+                ], className="g-2 mb-3"),
+
+                html.Hr(className="my-2"),
+                html.H6("Desglose de Costos", className="text-muted small text-uppercase fw-bold"),
+
+                dbc.Row([
+                    dbc.Col([dbc.Label("Ítem de costo", className="small mb-0"),
+                             dbc.Input(id="service-cost-label-input", size="sm",
+                                       placeholder="Ej: Mano de obra, Materiales...")], md=7),
+                    dbc.Col([dbc.Label("Monto ($)", className="small mb-0"),
+                             dbc.Input(id="service-cost-amount-input", type="number", min=0,
+                                       step=0.01, size="sm", placeholder="0.00")], md=3),
+                    dbc.Col([dbc.Label("‎", className="small mb-0 d-block"),
+                             dbc.Button("Add", id="btn-add-service-cost", color="dark",
+                                        size="sm", className="w-100")], md=2),
+                ], className="g-2 mb-2 align-items-end"),
+
+                html.Div(id="service-cost-table-container"),
+                html.Div([
+                    html.Span("Costo Total: ", className="small text-muted me-2"),
+                    html.Span(id="lbl-service-total-cost-create", children="$0.00",
+                              className="text-success fw-bold")
+                ], className="text-end mt-1 mb-3"),
+
+                html.Hr(className="my-2"),
+                dbc.Row([
+                    dbc.Col([dbc.Label("Precio de Venta ($)", className="small fw-bold mb-0 text-primary"),
+                             dbc.Input(id="service-price-input", type="number", min=0,
+                                       step=0.01, size="sm", placeholder="0.00")], md=6),
+                    dbc.Col([dbc.Label("‎", className="small mb-0 d-block"),
+                             html.Div(id="lbl-service-margin-create", className="small text-info fw-bold mt-1")], md=6),
+                ], className="g-2"),
+            ], className="py-2 px-3"),
+            dbc.ModalFooter([
+                dbc.Button("Cancelar", id="close-add-service-modal", color="light", size="sm", className="me-auto"),
+                dcc.Loading(
+                    dbc.Button("Guardar Servicio", id="save-service-button", color="primary", size="sm"),
+                    type="circle"
+                )
+            ], className="py-1 bg-light")
+        ], id="add-service-modal", size="lg", backdrop="static", centered=True),
+
+        # ---- MODAL EDITAR SERVICIO ----
+        dbc.Modal([
+            dbc.ModalHeader(dbc.ModalTitle("Editar Servicio", className="fs-5"), close_button=True, className="py-2"),
+            dbc.ModalBody([
+                html.Div(id="edit-service-alert"),
+                dbc.Row([
+                    dbc.Col([dbc.Label("Nombre del Servicio", className="small fw-bold mb-0"),
+                             dbc.Input(id="edit-service-name-input", size="sm")], md=8),
+                    dbc.Col([dbc.Label("Categoría", className="small fw-bold mb-0"),
+                             dcc.Dropdown(id="edit-service-category-dropdown", options=category_opts,
+                                          style={'fontSize': '0.85rem'})], md=4),
+                ], className="g-2 mb-2"),
+                dbc.Row([
+                    dbc.Col([dbc.Label("Descripción", className="small mb-0"),
+                             dbc.Textarea(id="edit-service-desc-input", rows=2, size="sm")], md=12),
+                ], className="g-2 mb-3"),
+
+                html.Hr(className="my-2"),
+                html.H6("Desglose de Costos", className="text-muted small text-uppercase fw-bold"),
+
+                dbc.Row([
+                    dbc.Col([dbc.Label("Ítem de costo", className="small mb-0"),
+                             dbc.Input(id="edit-service-cost-label-input", size="sm",
+                                       placeholder="Ej: Mano de obra...")], md=7),
+                    dbc.Col([dbc.Label("Monto ($)", className="small mb-0"),
+                             dbc.Input(id="edit-service-cost-amount-input", type="number", min=0,
+                                       step=0.01, size="sm", placeholder="0.00")], md=3),
+                    dbc.Col([dbc.Label("‎", className="small mb-0 d-block"),
+                             dbc.Button("Add", id="btn-add-edit-service-cost", color="dark",
+                                        size="sm", className="w-100")], md=2),
+                ], className="g-2 mb-2 align-items-end"),
+
+                html.Div(id="edit-service-cost-table-container"),
+                html.Div([
+                    html.Span("Costo Total: ", className="small text-muted me-2"),
+                    html.Span(id="lbl-service-total-cost-edit", children="$0.00",
+                              className="text-success fw-bold")
+                ], className="text-end mt-1 mb-3"),
+
+                html.Hr(className="my-2"),
+                dbc.Row([
+                    dbc.Col([dbc.Label("Precio de Venta ($)", className="small fw-bold mb-0 text-primary"),
+                             dbc.Input(id="edit-service-price-input", type="number", min=0,
+                                       step=0.01, size="sm")], md=6),
+                    dbc.Col([dbc.Label("‎", className="small mb-0 d-block"),
+                             html.Div(id="lbl-service-margin-edit", className="small text-info fw-bold mt-1")], md=6),
+                ], className="g-2"),
+            ], className="py-2 px-3"),
+            dbc.ModalFooter([
+                dbc.Button("Cancelar", id="cancel-edit-service-modal", color="light", size="sm", className="me-auto"),
+                dcc.Loading(
+                    dbc.Button("Guardar Cambios", id="save-edit-service-button", color="primary", size="sm"),
+                    type="circle"
+                )
+            ], className="py-1 bg-light")
+        ], id="edit-service-modal", size="lg", backdrop="static", centered=True),
+
+        # ---- MODAL CONFIRMAR BORRAR SERVICIO ----
+        dbc.Modal([
+            dbc.ModalHeader("Confirmar Eliminación"),
+            dbc.ModalBody("¿Seguro que deseas eliminar este servicio?"),
+            dbc.ModalFooter([
+                dbc.Button("Cancelar", id="cancel-delete-service-button", color="secondary"),
+                dcc.Loading(
+                    dbc.Button("Eliminar", id="confirm-delete-service-button", color="danger"),
+                    type="circle"
+                )
+            ])
+        ], id="service-delete-confirm-modal", centered=True),
+
     ], fluid=True, className="py-3 bg-light", style={"minHeight": "100vh"})
 
 def register_callbacks(app):
@@ -469,14 +622,16 @@ def register_callbacks(app):
     # --- En products.py, busca el callback update_snapshot_and_kpis ---
 
     @app.callback(
-        Output('store-inventory-snapshot', 'data'),      
+        Output('store-inventory-snapshot', 'data'),
         Output('product-category-dropdown', 'options'),
         Output('edit-product-category', 'options'),
         Output('product-category-filter', 'options'),
-        Output('add-bom-material-dropdown', 'options'), 
-        Output('kpi-total-investment', 'children'), 
-        Output('kpi-total-potential', 'children'), # <--- 1. AGREGAR ESTE OUTPUT
+        Output('add-bom-material-dropdown', 'options'),
+        Output('kpi-total-investment', 'children'),
+        Output('kpi-total-potential', 'children'),
         Output('stock-by-category-chart', 'figure'),
+        Output('service-category-dropdown', 'options'),
+        Output('edit-service-category-dropdown', 'options'),
         Input('store-data-signal', 'data')
     )
     def update_snapshot_and_kpis(signal):
@@ -521,8 +676,7 @@ def register_callbacks(app):
             kpi_inv_text = "$0.00"
             kpi_pot_text = "$0.00"
 
-        # 3. RETORNAR LOS VALORES (Asegura que el orden coincida con los Outputs)
-        return snapshot_data, cat_opts, cat_opts, cat_opts, mat_opts, kpi_inv_text, kpi_pot_text, fig
+        return snapshot_data, cat_opts, cat_opts, cat_opts, mat_opts, kpi_inv_text, kpi_pot_text, fig, cat_opts, cat_opts
 
 
     # 2. ABRIR MODAL CREAR (Limpiar 12 valores)
@@ -1226,3 +1380,348 @@ def register_callbacks(app):
             opts = get_loss_reasons(uid)
             return False, opts, None, show_msg("Razón creada", "success"), False
         else: return True, no_update, dbc.Alert(msg, color="danger", className="py-1 small"), no_update, False
+
+    # ============================================================
+    # CALLBACKS DE SERVICIOS
+    # ============================================================
+
+    # Asegurar que las tablas existen al cargar la app
+    ensure_services_table()
+
+    def _build_cost_table(cart):
+        """Construye la tabla visual de ítems de costo."""
+        if not cart:
+            return html.P("Sin ítems de costo aún.", className="text-muted small fst-italic")
+        rows = []
+        for i, item in enumerate(cart):
+            rows.append(dbc.Row([
+                dbc.Col(html.Span(item['label'], className="small"), width=7),
+                dbc.Col(html.Span(f"${float(item['amount']):,.2f}", className="small fw-bold text-end d-block"), width=3),
+                dbc.Col(dbc.Button("✕", id={'type': 'del-service-cost', 'index': i},
+                                   color="link", size="sm", className="text-danger p-0"), width=2),
+            ], className="align-items-center border-bottom py-1 g-0"))
+        return html.Div(rows)
+
+    def _calc_total(cart):
+        return sum(float(i.get('amount', 0)) for i in cart) if cart else 0.0
+
+    def _margin_label(price, cost):
+        try:
+            p, c = float(price or 0), float(cost)
+            if p > 0:
+                margin = ((p - c) / p) * 100
+                ganancia = p - c
+                color = "text-success" if margin >= 0 else "text-danger"
+                return html.Span(f"Margen: {margin:.1f}%  |  Ganancia: ${ganancia:,.2f}", className=f"small {color} fw-bold")
+        except:
+            pass
+        return ""
+
+    # S1. ABRIR/CERRAR MODAL NUEVO SERVICIO
+    @app.callback(
+        Output("add-service-modal", "is_open"),
+        Output("service-name-input", "value"),
+        Output("service-category-dropdown", "value"),
+        Output("service-desc-input", "value"),
+        Output("service-cost-label-input", "value", allow_duplicate=True),
+        Output("service-cost-amount-input", "value", allow_duplicate=True),
+        Output("store-service-cost-cart", "data", allow_duplicate=True),
+        Output("service-price-input", "value", allow_duplicate=True),
+        Output("add-service-alert", "children", allow_duplicate=True),
+        Input("open-add-service-modal", "n_clicks"),
+        Input("close-add-service-modal", "n_clicks"),
+        Input("save-service-button", "n_clicks"),
+        prevent_initial_call=True
+    )
+    def toggle_add_service_modal(n_open, n_close, n_save):
+        ctx = callback_context
+        if not ctx.triggered: raise PreventUpdate
+        trig = ctx.triggered[0]['prop_id']
+        if "open-add-service-modal" in trig:
+            return True, "", None, "", "", None, [], None, None
+        return False, no_update, no_update, no_update, no_update, no_update, no_update, no_update, no_update
+
+    # S2. AGREGAR ÍTEM AL CARRITO DE COSTOS (CREAR)
+    @app.callback(
+        Output("store-service-cost-cart", "data"),
+        Output("service-cost-label-input", "value"),
+        Output("service-cost-amount-input", "value"),
+        Input("btn-add-service-cost", "n_clicks"),
+        State("service-cost-label-input", "value"),
+        State("service-cost-amount-input", "value"),
+        State("store-service-cost-cart", "data"),
+        prevent_initial_call=True
+    )
+    def add_service_cost_item(n, label, amount, cart):
+        if not n or not label or amount is None: raise PreventUpdate
+        new_cart = list(cart or [])
+        new_cart.append({'label': label.strip(), 'amount': float(amount)})
+        return new_cart, "", None
+
+    # S3. ELIMINAR ÍTEM DE COSTO (CREAR) con pattern matching
+    @app.callback(
+        Output("store-service-cost-cart", "data", allow_duplicate=True),
+        Input({'type': 'del-service-cost', 'index': ALL}, 'n_clicks'),
+        State("store-service-cost-cart", "data"),
+        prevent_initial_call=True
+    )
+    def delete_service_cost_item(n_list, cart):
+        ctx = callback_context
+        if not ctx.triggered or not any(n_list): raise PreventUpdate
+        import json
+        idx = json.loads(ctx.triggered[0]['prop_id'].split('.')[0])['index']
+        new_cart = [item for i, item in enumerate(cart) if i != idx]
+        return new_cart
+
+    # S4. RENDER TABLA + TOTALES + MARGEN (CREAR)
+    @app.callback(
+        Output("service-cost-table-container", "children"),
+        Output("lbl-service-total-cost-create", "children"),
+        Output("lbl-service-margin-create", "children"),
+        Input("store-service-cost-cart", "data"),
+        Input("service-price-input", "value"),
+        prevent_initial_call=True
+    )
+    def render_service_cost_table_create(cart, price):
+        total = _calc_total(cart)
+        return _build_cost_table(cart), f"${total:,.2f}", _margin_label(price, total)
+
+    # S5. GUARDAR NUEVO SERVICIO
+    @app.callback(
+        Output("add-service-alert", "children"),
+        Output("store-data-signal", "data", allow_duplicate=True),
+        Output("add-service-modal", "is_open", allow_duplicate=True),
+        Output(STORE_ID, "data", allow_duplicate=True),
+        Output("save-service-button", "disabled"),
+        Input("save-service-button", "n_clicks"),
+        State("service-name-input", "value"),
+        State("service-desc-input", "value"),
+        State("service-category-dropdown", "value"),
+        State("service-price-input", "value"),
+        State("store-service-cost-cart", "data"),
+        State("store-data-signal", "data"),
+        prevent_initial_call=True
+    )
+    def save_service_callback(n, name, desc, cat, price, cost_items, sig):
+        if not n: raise PreventUpdate
+        if not name:
+            return dbc.Alert("El nombre es obligatorio.", color="danger", className="py-1 small"), no_update, True, no_update, False
+        uid = int(current_user.id)
+        try:
+            save_service(uid, name.strip(), desc, cat, float(price or 0), cost_items or [])
+            new_signal = {'type': 'inventory_update', 'ts': time.time()}
+            return None, new_signal, False, show_msg(f"Servicio '{name}' creado.", "success"), False
+        except Exception as e:
+            return dbc.Alert(f"Error: {e}", color="danger", className="py-1 small"), no_update, True, no_update, False
+
+    # S6. GRID DE SERVICIOS
+    @app.callback(
+        Output("services-grid-container", "children"),
+        Input("store-data-signal", "data"),
+        Input("product-tabs", "active_tab"),
+    )
+    def render_services_grid(sig, active_tab):
+        if active_tab != "tab-services": raise PreventUpdate
+        if not current_user.is_authenticated: raise PreventUpdate
+        uid = int(current_user.id)
+        ensure_services_table()
+        df = load_services(uid)
+        cats = load_categories(uid)
+        if df.empty:
+            return html.Div("No hay servicios registrados aún.", className="text-center text-muted w-100 mt-4")
+        cat_map = {} if cats.empty else {r['category_id']: r['name'] for _, r in cats.iterrows()}
+        cards = []
+        for _, row in df.iterrows():
+            try:
+                items_df = load_service_cost_items(int(row['service_id']), uid)
+                total_cost = float(items_df['amount'].sum()) if not items_df.empty else 0.0
+            except:
+                total_cost = 0.0
+            price = float(row['price'])
+            margin = ((price - total_cost) / price * 100) if price > 0 else 0
+            cat_name = cat_map.get(row['category_id'], 'Sin Categoría')
+            card = dbc.Col(dbc.Card([
+                dbc.CardHeader([
+                    html.H6(row['name'], className="mb-0 fw-bold text-truncate"),
+                    html.Small(cat_name, className="text-muted")
+                ], className="pos-card-header-dark pt-3"),
+                dbc.CardBody([
+                    html.P(row['description'] or "", className="small text-muted mb-2",
+                           style={"minHeight": "2rem", "overflow": "hidden"}),
+                    html.Div([
+                        html.Div([html.Small("Costo Total:", className="text-muted"),
+                                  html.Span(f"  ${total_cost:,.2f}", className="fw-bold")]),
+                        html.Div([html.Small("Precio Venta:", className="text-muted"),
+                                  html.Span(f"  ${price:,.2f}", className="fw-bold text-primary")]),
+                        dbc.Badge(f"Margen: {margin:.1f}%",
+                                  color="success" if margin >= 30 else ("warning" if margin >= 0 else "danger"),
+                                  className="mt-1"),
+                    ]),
+                    html.Div([
+                        dbc.Button("Editar", id={'type': 'edit-service-btn', 'index': int(row['service_id'])},
+                                   color="warning", size="sm", outline=True, className="me-2 mt-2"),
+                        dbc.Button("Eliminar", id={'type': 'delete-service-btn', 'index': int(row['service_id'])},
+                                   color="danger", size="sm", outline=True, className="mt-2"),
+                    ], className="d-flex mt-2"),
+                ])
+            ], className="pos-card h-100"), xs=12, sm=6, md=4, lg=3)
+            cards.append(card)
+        return cards
+
+    # S7. ABRIR MODAL EDITAR SERVICIO
+    @app.callback(
+        Output("edit-service-modal", "is_open"),
+        Output("store-service-id-to-edit", "data"),
+        Output("edit-service-name-input", "value"),
+        Output("edit-service-category-dropdown", "value"),
+        Output("edit-service-desc-input", "value"),
+        Output("edit-service-price-input", "value"),
+        Output("store-edit-service-cost-cart", "data"),
+        Input({'type': 'edit-service-btn', 'index': ALL}, 'n_clicks'),
+        Input("cancel-edit-service-modal", "n_clicks"),
+        Input("save-edit-service-button", "n_clicks"),
+        prevent_initial_call=True
+    )
+    def open_edit_service_modal(n_list, n_cancel, n_save):
+        ctx = callback_context
+        if not ctx.triggered or not any(v for v in (n_list or []) if v): raise PreventUpdate
+        trig = ctx.triggered[0]['prop_id']
+        if 'cancel-edit-service-modal' in trig or 'save-edit-service-button' in trig:
+            return False, no_update, no_update, no_update, no_update, no_update, no_update
+        if 'edit-service-btn' in trig:
+            import json
+            sid = json.loads(trig.split('.')[0])['index']
+            uid = int(current_user.id)
+            df = load_services(uid)
+            row = df[df['service_id'] == sid].iloc[0]
+            items_df = load_service_cost_items(sid, uid)
+            cart = [{'label': r['label'], 'amount': float(r['amount'])} for _, r in items_df.iterrows()]
+            return True, sid, row['name'], row['category_id'], row['description'], float(row['price']), cart
+        raise PreventUpdate
+
+    # S8. AGREGAR ÍTEM AL CARRITO DE COSTOS (EDITAR)
+    @app.callback(
+        Output("store-edit-service-cost-cart", "data", allow_duplicate=True),
+        Output("edit-service-cost-label-input", "value"),
+        Output("edit-service-cost-amount-input", "value"),
+        Input("btn-add-edit-service-cost", "n_clicks"),
+        State("edit-service-cost-label-input", "value"),
+        State("edit-service-cost-amount-input", "value"),
+        State("store-edit-service-cost-cart", "data"),
+        prevent_initial_call=True
+    )
+    def add_edit_service_cost_item(n, label, amount, cart):
+        if not n or not label or amount is None: raise PreventUpdate
+        new_cart = list(cart or [])
+        new_cart.append({'label': label.strip(), 'amount': float(amount)})
+        return new_cart, "", None
+
+    # S9. ELIMINAR ÍTEM DE COSTO (EDITAR)
+    @app.callback(
+        Output("store-edit-service-cost-cart", "data", allow_duplicate=True),
+        Input({'type': 'del-edit-service-cost', 'index': ALL}, 'n_clicks'),
+        State("store-edit-service-cost-cart", "data"),
+        prevent_initial_call=True
+    )
+    def delete_edit_service_cost_item(n_list, cart):
+        ctx = callback_context
+        if not ctx.triggered or not any(n_list): raise PreventUpdate
+        import json
+        idx = json.loads(ctx.triggered[0]['prop_id'].split('.')[0])['index']
+        return [item for i, item in enumerate(cart) if i != idx]
+
+    def _build_edit_cost_table(cart):
+        if not cart:
+            return html.P("Sin ítems de costo aún.", className="text-muted small fst-italic")
+        rows = []
+        for i, item in enumerate(cart):
+            rows.append(dbc.Row([
+                dbc.Col(html.Span(item['label'], className="small"), width=7),
+                dbc.Col(html.Span(f"${float(item['amount']):,.2f}", className="small fw-bold text-end d-block"), width=3),
+                dbc.Col(dbc.Button("✕", id={'type': 'del-edit-service-cost', 'index': i},
+                                   color="link", size="sm", className="text-danger p-0"), width=2),
+            ], className="align-items-center border-bottom py-1 g-0"))
+        return html.Div(rows)
+
+    # S10. RENDER TABLA + TOTALES + MARGEN (EDITAR)
+    @app.callback(
+        Output("edit-service-cost-table-container", "children"),
+        Output("lbl-service-total-cost-edit", "children"),
+        Output("lbl-service-margin-edit", "children"),
+        Input("store-edit-service-cost-cart", "data"),
+        Input("edit-service-price-input", "value"),
+        prevent_initial_call=True
+    )
+    def render_service_cost_table_edit(cart, price):
+        total = _calc_total(cart)
+        return _build_edit_cost_table(cart), f"${total:,.2f}", _margin_label(price, total)
+
+    # S11. GUARDAR EDICIÓN SERVICIO
+    @app.callback(
+        Output("edit-service-alert", "children"),
+        Output("store-data-signal", "data", allow_duplicate=True),
+        Output("edit-service-modal", "is_open", allow_duplicate=True),
+        Output(STORE_ID, "data", allow_duplicate=True),
+        Output("save-edit-service-button", "disabled"),
+        Input("save-edit-service-button", "n_clicks"),
+        State("store-service-id-to-edit", "data"),
+        State("edit-service-name-input", "value"),
+        State("edit-service-desc-input", "value"),
+        State("edit-service-category-dropdown", "value"),
+        State("edit-service-price-input", "value"),
+        State("store-edit-service-cost-cart", "data"),
+        State("store-data-signal", "data"),
+        prevent_initial_call=True
+    )
+    def save_edit_service_callback(n, sid, name, desc, cat, price, cost_items, sig):
+        if not n: raise PreventUpdate
+        if not name:
+            return dbc.Alert("El nombre es obligatorio.", color="danger", className="py-1 small"), no_update, True, no_update, False
+        uid = int(current_user.id)
+        try:
+            update_service(sid, uid, name.strip(), desc, cat, float(price or 0), cost_items or [])
+            new_signal = {'type': 'inventory_update', 'ts': time.time()}
+            return None, new_signal, False, show_msg(f"Servicio '{name}' actualizado.", "success"), False
+        except Exception as e:
+            return dbc.Alert(f"Error: {e}", color="danger", className="py-1 small"), no_update, True, no_update, False
+
+    # S12. CONFIRMAR BORRAR SERVICIO
+    @app.callback(
+        Output("service-delete-confirm-modal", "is_open"),
+        Output("store-service-id-to-delete", "data"),
+        Input({'type': 'delete-service-btn', 'index': ALL}, 'n_clicks'),
+        Input("cancel-delete-service-button", "n_clicks"),
+        prevent_initial_call=True
+    )
+    def toggle_delete_service_modal(n_list, n_cancel):
+        ctx = callback_context
+        if not ctx.triggered: raise PreventUpdate
+        trig = ctx.triggered[0]['prop_id']
+        if 'cancel-delete-service' in trig:
+            return False, no_update
+        if 'delete-service-btn' in trig and any(v for v in (n_list or []) if v):
+            import json
+            sid = json.loads(trig.split('.')[0])['index']
+            return True, sid
+        raise PreventUpdate
+
+    # S13. EJECUTAR BORRAR SERVICIO
+    @app.callback(
+        Output("service-delete-confirm-modal", "is_open", allow_duplicate=True),
+        Output("store-data-signal", "data", allow_duplicate=True),
+        Output(STORE_ID, "data", allow_duplicate=True),
+        Output("confirm-delete-service-button", "disabled"),
+        Input("confirm-delete-service-button", "n_clicks"),
+        State("store-service-id-to-delete", "data"),
+        State("store-data-signal", "data"),
+        prevent_initial_call=True
+    )
+    def confirm_delete_service(n, sid, sig):
+        if not n or not sid: raise PreventUpdate
+        uid = int(current_user.id)
+        try:
+            delete_service(sid, uid)
+            new_signal = {'type': 'inventory_update', 'ts': time.time()}
+            return False, new_signal, show_msg("Servicio eliminado.", "success"), False
+        except Exception as e:
+            return False, no_update, show_msg(f"Error: {e}", "error"), False
